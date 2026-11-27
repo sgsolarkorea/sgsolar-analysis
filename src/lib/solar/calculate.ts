@@ -27,7 +27,21 @@ export type SolarMarketSnapshot = Pick<
   MarketPriceData,
   "smpPrice" | "recPrice" | "smpDate" | "recDate" | "source" | "isFallback"
 > &
-  Partial<Pick<MarketPriceData, "smpRegion" | "smpChange" | "recChange">>;
+  Partial<
+    Pick<
+      MarketPriceData,
+      | "smpRegion"
+      | "smpChange"
+      | "recChange"
+      | "landSmp"
+      | "jejuSmp"
+      | "landChange"
+      | "jejuChange"
+      | "liveQuote"
+      | "isStale"
+      | "collectedAt"
+    >
+  >;
 
 export function installTypeToCategory(type: InstallTypeOption): SolarInstallCategory {
   switch (type) {

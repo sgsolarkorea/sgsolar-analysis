@@ -119,6 +119,13 @@ export async function calculateSolarProfitability(
     smpRegion: market.smpRegion,
     smpChange: market.smpChange,
     recChange: market.recChange,
+    landSmp: market.landSmp,
+    jejuSmp: market.jejuSmp,
+    landChange: market.landChange,
+    jejuChange: market.jejuChange,
+    liveQuote: market.liveQuote,
+    isStale: market.isStale,
+    collectedAt: market.collectedAt,
   };
   const installType = resolveDefaultInstallType("", input.landInfo, input.buildingInfo, {
     hasRoadAddress: input.hasRoadAddress,

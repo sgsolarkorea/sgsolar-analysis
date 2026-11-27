@@ -97,6 +97,13 @@ export interface SolarMetrics {
     smpRegion?: "mainland" | "jeju" | "unified";
     smpChange?: number | null;
     recChange?: number | null;
+    landSmp?: number | null;
+    jejuSmp?: number | null;
+    landChange?: number | null;
+    jejuChange?: number | null;
+    liveQuote?: boolean;
+    isStale?: boolean;
+    collectedAt?: string | null;
   };
   marketDisclaimer: string;
   annualGenerationKwh: number;

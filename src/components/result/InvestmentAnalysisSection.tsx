@@ -539,7 +539,9 @@ export default function InvestmentAnalysisSection() {
               <p>
                 가격:{" "}
                 {priceMode === "spot"
-                  ? `현재 단가 단순 적용 (SMP ${metrics.market.smpPrice}원/kWh · REC ${metrics.market.recPrice.toLocaleString("ko-KR")}원/REC)`
+                  ? metrics.market.isFallback || metrics.market.liveQuote === false
+                    ? "현재 시장가격을 확인하지 못했습니다."
+                    : `현재 단가 단순 적용 (SMP ${metrics.market.smpPrice}원/kWh · REC ${metrics.market.recPrice.toLocaleString("ko-KR")}원/REC)`
                   : `장기 통합단가 ${fixedBlended}원/kWh`}
               </p>
               <p>성능저하 0.5%/년 · 인버터 교체 10년차 700만원 · 미포함: {result.assumptions.excludedItems.join(", ")}</p>

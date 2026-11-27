@@ -6,21 +6,41 @@ import {
   calculateMarketRevenue,
   formatMarketWonPerYear,
 } from "@/lib/market/calculateMarketRevenue";
-import { resolveSmpRegionLabel, type SmpRegion } from "@/lib/market/smpRegion";
 import { isHouseholdInstallType } from "@/lib/solar/householdSavings";
 import type { MarketPriceData } from "@/lib/api/market";
 
 type PriceMode = "today" | "avg30";
 
-function ChangeBadge({ value }: { value: number | null | undefined }) {
-  if (value == null || !Number.isFinite(value)) return null;
-  if (value === 0) return <span className="text-sm font-medium text-slate-400">보합</span>;
+function ChangeBadge({ value, digits }: { value: number | null | undefined; digits: number }) {
+  if (value == null || !Number.isFinite(value)) {
+    return <span className="mt-1 block text-sm font-medium text-slate-400">확인 불가</span>;
+  }
+  if (value === 0) {
+    return <span className="mt-1 block text-sm font-medium text-slate-500">보합</span>;
+  }
   const up = value > 0;
+  const text = Math.abs(value).toLocaleString("ko-KR", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
   return (
-    <span className={`text-sm font-semibold ${up ? "text-rose-600" : "text-sky-700"}`}>
-      {up ? "▲" : "▼"} {Math.abs(value).toLocaleString("ko-KR")}
+    <span className={`mt-1 block text-sm font-semibold ${up ? "text-rose-600" : "text-sky-700"}`}>
+      {up ? "▲" : "▼"}
+      {text}원
     </span>
   );
+}
+
+function formatShownDate(value: string | null | undefined): string {
+  if (!value) return "확인 불가";
+  const digits = value.replace(/\D/g, "");
+  if (digits.length === 8) return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`;
+  return value;
+}
+function formatUnitPrice(smp: number | null | undefined, rec: number, weight: number): string {
+  if (smp == null || !Number.isFinite(smp) || !Number.isFinite(rec)) return "확인 불가";
+  const value = smp + (rec * weight) / 1000;
+  return `${value.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}원/kWh`;
 }
 
 /** 1-year market snapshot — open layout (no nested navy dashboard card). */
@@ -58,9 +78,7 @@ export default function MarketRevenueSection({ embedded = false }: { embedded?: 
 
   const activeSmp = mode === "avg30" && avg30 ? avg30.smp : (enriched?.smpPrice ?? market.smpPrice);
   const activeRec = mode === "avg30" && avg30 ? avg30.rec : (enriched?.recPrice ?? market.recPrice);
-  const smpChange = enriched?.smpChange ?? market.smpChange ?? null;
   const recChange = enriched?.recChange ?? market.recChange ?? null;
-  const region = (enriched?.smpRegion ?? market.smpRegion ?? "unified") as SmpRegion;
   const smpDate = enriched?.smpDate ?? market.smpDate;
   const recDate = enriched?.recDate ?? market.recDate;
 
@@ -75,7 +93,13 @@ export default function MarketRevenueSection({ embedded = false }: { embedded?: 
     [metrics.annualGenerationKwh, activeSmp, activeRec, metrics.recWeight],
   );
 
-  const smpLabel = resolveSmpRegionLabel(region);
+  const quote = enriched ?? market;
+  const live = quote.liveQuote !== false && !quote.isFallback;
+  const landSmp = quote.landSmp ?? (quote.smpRegion === "mainland" ? quote.smpPrice : null);
+  const jejuSmp = quote.jejuSmp ?? (quote.smpRegion === "jeju" ? quote.smpPrice : null);
+  const landChange = quote.landChange ?? (quote.smpRegion === "mainland" ? quote.smpChange : null);
+  const jejuChange = quote.jejuChange ?? (quote.smpRegion === "jeju" ? quote.smpChange : null);
+  const showTodayChange = mode === "today";
   const totalShare = revenue.totalRevenueWon > 0 ? revenue.totalRevenueWon : 1;
   const smpPct = Math.round((revenue.smpRevenueWon / totalShare) * 100);
   const recPct = Math.max(0, 100 - smpPct);
@@ -102,53 +126,90 @@ export default function MarketRevenueSection({ embedded = false }: { embedded?: 
         <p className="text-sm font-bold uppercase tracking-[0.12em] text-sky-700">현재 시장가격 · 1년 기준</p>
       )}
 
-      <div className="mt-5 flex min-h-[96px] flex-wrap items-center gap-x-10 gap-y-4 border-y border-slate-200 py-5">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">{smpLabel}</p>
-          <p className="mt-1 text-[24px] font-extrabold text-navy">
-            {activeSmp.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}
-            <span className="ml-1 text-sm font-semibold text-slate-500">원/kWh</span>
-          </p>
-        </div>
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">REC</p>
-          <p className="mt-1 text-[24px] font-extrabold text-navy">
-            {activeRec.toLocaleString("ko-KR")}
-            <span className="ml-1 text-sm font-semibold text-slate-500">원/REC</span>
-          </p>
-        </div>
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">가중치</p>
-          <p className="mt-1 text-[22px] font-extrabold text-navy">{metrics.recWeight}</p>
-        </div>
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">기준일</p>
-          <p className="mt-1 text-[15px] font-bold text-navy">{smpDate || recDate || "확인 중"}</p>
-        </div>
-        {hasAvg30 && !isFallback ? (
-          <div className="ml-auto inline-flex rounded-xl bg-slate-100 p-1">
-            <button
-              type="button"
-              className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${mode === "today" ? "bg-white text-navy shadow-sm" : "text-slate-600"}`}
-              onClick={() => setMode("today")}
-            >
-              최신
-            </button>
-            <button
-              type="button"
-              className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${mode === "avg30" ? "bg-white text-navy shadow-sm" : "text-slate-600"}`}
-              onClick={() => setMode("avg30")}
-            >
-              30일 평균
-            </button>
+      {live ? (
+        <div className="mt-5 border-y border-slate-200 py-5">
+          <div className="flex min-h-[96px] flex-wrap items-start gap-x-10 gap-y-4">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">SMP · 육지</p>
+              <p className="mt-1 text-[24px] font-extrabold text-navy">
+                {landSmp == null
+                  ? "확인 불가"
+                  : landSmp.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}
+                {landSmp == null ? null : <span className="ml-1 text-sm font-semibold text-slate-500">원/kWh</span>}
+              </p>
+              {showTodayChange ? <ChangeBadge value={landChange} digits={2} /> : null}
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">SMP · 제주</p>
+              <p className="mt-1 text-[24px] font-extrabold text-navy">
+                {jejuSmp == null
+                  ? "확인 불가"
+                  : jejuSmp.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}
+                {jejuSmp == null ? null : <span className="ml-1 text-sm font-semibold text-slate-500">원/kWh</span>}
+              </p>
+              {showTodayChange ? <ChangeBadge value={jejuChange} digits={2} /> : null}
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">REC</p>
+              <p className="mt-1 text-[24px] font-extrabold text-navy">
+                {activeRec.toLocaleString("ko-KR")}
+                <span className="ml-1 text-sm font-semibold text-slate-500">원/REC</span>
+              </p>
+              {showTodayChange ? <ChangeBadge value={recChange} digits={0} /> : null}
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">SMP 기준일</p>
+              <p className="mt-1 text-[15px] font-bold text-navy">{formatShownDate(smpDate)}</p>
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">REC 거래일</p>
+              <p className="mt-1 text-[15px] font-bold text-navy">{formatShownDate(recDate)}</p>
+            </div>
+            {hasAvg30 && !isFallback ? (
+              <div className="ml-auto inline-flex rounded-xl bg-slate-100 p-1">
+                <button
+                  type="button"
+                  className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${mode === "today" ? "bg-white text-navy shadow-sm" : "text-slate-600"}`}
+                  onClick={() => setMode("today")}
+                >
+                  최신
+                </button>
+                <button
+                  type="button"
+                  className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${mode === "avg30" ? "bg-white text-navy shadow-sm" : "text-slate-600"}`}
+                  onClick={() => setMode("avg30")}
+                >
+                  30일 평균
+                </button>
+              </div>
+            ) : null}
           </div>
-        ) : null}
-      </div>
+          <div className="mt-4 text-sm text-slate-600">
+            <p className="font-semibold text-slate-500">가중치별 통합단가 · 원/kWh</p>
+            <p className="mt-1">
+              육지 1.0 {formatUnitPrice(landSmp, activeRec, 1)} · 1.2 {formatUnitPrice(landSmp, activeRec, 1.2)} · 1.5{" "}
+              {formatUnitPrice(landSmp, activeRec, 1.5)}
+            </p>
+            <p className="mt-1">
+              제주 1.0 {formatUnitPrice(jejuSmp, activeRec, 1)} · 1.2 {formatUnitPrice(jejuSmp, activeRec, 1.2)} · 1.5{" "}
+              {formatUnitPrice(jejuSmp, activeRec, 1.5)}
+            </p>
+          </div>
+          {quote.isStale ? (
+            <p className="mt-3 text-sm font-medium text-amber-700">수집된 시장가격 기준일이 오래되었습니다.</p>
+          ) : null}
+        </div>
+      ) : (
+        <p className="mt-5 border-y border-slate-200 py-5 text-sm text-slate-600">
+          시장가격을 확인하지 못했습니다. 고정 단가를 최신 SMP·REC 가격으로 표시하지 않습니다.
+        </p>
+      )}
 
       {marketError && !enriched ? (
         <p className="mt-4 text-sm text-slate-600">시장가격 정보를 불러오지 못했습니다. 입지분석 결과는 정상 표시됩니다.</p>
       ) : null}
 
+      {live ? (
       <div className="mt-8 grid min-h-[240px] items-center gap-8 lg:grid-cols-[0.45fr_0.55fr]">
         <div>
           <p className="text-[14px] font-semibold text-slate-500">현재 가격 기준 예상 연간 발전수익</p>
@@ -178,6 +239,7 @@ export default function MarketRevenueSection({ embedded = false }: { embedded?: 
           </div>
         </div>
       </div>
+      ) : null}
 
       <p className="mt-5 text-sm text-slate-500">
         입력값과 적용 가정에 따른 1년 기준 추정치입니다. 장기 투자수익과 별개입니다.
